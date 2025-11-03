@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="sq">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Menaxhim Pagesash — FINAL SUPER PRO (Albani & Fehimi)</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap');
+  body{font-family:Inter,Arial;background:#0b1220;color:#f8fafc;margin:0;padding:20px}
+  .card{background:#111b2a;border-radius:12px;padding:14px;margin-bottom:14px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  input,button{padding:8px;border-radius:8px;border:1px solid #1e293b;background:#0f172a;color:#fff}
+  .btn{background:#2563eb;border:none;cursor:pointer}
+  .btn-ghost{background:transparent;border:1px solid #2563eb;color:#2563eb}
+  .btn-danger{background:transparent;border:1px solid #ef4444;color:#ef4444}
+  table{width:100%;border-collapse:collapse;margin-top:10px}
+  th,td{border-bottom:1px solid #1e293b;padding:8px;text-align:left}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<h2>Menaxhim Pagesash — FINAL SUPER PRO</h2>
+<div id="loginCard" class="card">
+  <div class="row">
+    <input id="inputUser" placeholder="Username">
+    <input id="inputPass" type="password" placeholder="Password">
+    <button id="btnLogin" class="btn">Hyr</button>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <div class="card">
+    <div class="row">
+      <select id="selectMonth"></select>
+      <input id="searchClient" placeholder="Kërko klient...">
+    </div>
+  </div>
+
+  <div id="adminControls" class="card hidden">
+    <h3>Admin - Menaxhim</h3>
+    <div class="row">
+      <input id="newName" placeholder="Emër klienti">
+      <input id="newAmount" type="number" value="50">
+      <button id="btnAddClient" class="btn">Shto klient</button>
+      <button id="btnResetAll" class="btn-danger">RESET</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div>
+        <h4>Barazim Alban</h4>
+        <input id="barazoAlb" placeholder="Kodi 1991">
+        <button id="btnBarazoAlb" class="btn">Barazo Alban</button>
+      </div>
+      <div>
+        <h4>Barazim Fehim</h4>
+        <input id="barazoFeh" placeholder="Kodi 2014">
+        <button id="btnBarazoFeh" class="btn">Barazo Fehim</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead><tr><th>Klienti</th><th>Shuma (€)</th><th>Statusi</th><th>Veprimi</th></tr></thead>
+      <tbody id="clientsTbody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <p>Total Alban: <strong id="totalAlb">0</strong> € | Total Fehim: <strong id="totalFeh">0</strong> € | Total Admin: <strong id="totalAdmin">0</strong> €</p>
+    <button id="btnLogout" class="btn-ghost">Dil</button>
+  </div>
+</div>
+
+<script>
+const BARAZO_ALB="1991",BARAZO_FEH="2014";
+function load(k,def){try{return JSON.parse(localStorage.getItem(k)||JSON.stringify(def))}catch{return def}}
+function save(k,v){localStorage.setItem(k,JSON.stringify(v))}
+let clients=load("mp_clients",[]);
+let meta=load("mp_meta",{totalAlb:0,totalFeh:0,totalAdmin:0});
+let passAdmin=localStorage.getItem("mp_pass_admin")||"admin123";
+let passAlban=localStorage.getItem("mp_pass_alban")||"zogaj123";
+let passFehim=localStorage.getItem("mp_pass_fehim")||"fehim123";
+let currentUser=null;
+
+function uid(){return Math.random().toString(36).slice(2,9)}
+function nowMonth(){return new Date().toLocaleString("default",{month:"long",year:"numeric"})}
+
+const loginCard=document.getElementById("loginCard");
+const app=document.getElementById("app");
+const selectMonth=document.getElementById("selectMonth");
+const searchClient=document.getElementById("searchClient");
+const clientsTbody=document.getElementById("clientsTbody");
+const adminControls=document.getElementById("adminControls");
+const newName=document.getElementById("newName");
+const newAmount=document.getElementById("newAmount");
+const totalAlbEl=document.getElementById("totalAlb");
+const totalFehEl=document.getElementById("totalFeh");
+const totalAdminEl=document.getElementById("totalAdmin");
+
+function populateMonths(){
+  const months=[...new Set(clients.map(c=>c.muaji))];
+  if(!months.includes(nowMonth()))months.push(nowMonth());
+  selectMonth.innerHTML=months.map(m=>`<option>${m}</option>`).join("");
+  selectMonth.value=nowMonth();
+}
+
+function renderClients(){
+  const mu=selectMonth.value;
+  const q=searchClient.value.toLowerCase();
+  clientsTbody.innerHTML="";
+  clients.filter(c=>c.muaji===mu&&c.name.toLowerCase().includes(q)).forEach(c=>{
+    const tr=document.createElement("tr");
+    let statusTxt=c.status;
+    if(c.status==="e-paguar"&&c.paguarNga){statusTxt="Paguar nga "+c.paguarNga.charAt(0).toUpperCase()+c.paguarNga.slice(1);}
+    if(c.status==="dorëzuar"&&c.paguarNga){statusTxt="Dorëzuar nga "+c.paguarNga.charAt(0).toUpperCase()+c.paguarNga.slice(1);}
+    const canPay=currentUser!=="admin"&&c.status==="jo-paguar";
+    const actions=currentUser==="admin"
+      ?`<button onclick="markPaid('${c.id}')">E paguar</button><button onclick="delClient('${c.id}')">Fshi</button>`
+      :(canPay?`<button onclick="markPaid('${c.id}')">E paguar</button>`:"");
+    tr.innerHTML=`<td>${c.name}</td><td>${c.shuma}</td><td>${statusTxt}</td><td>${actions}</td>`;
+    clientsTbody.appendChild(tr);
+  });
+  updateTotals();
+}
+
+function updateTotals(){
+  const mu=selectMonth.value;
+  const alb=clients.filter(c=>c.muaji===mu&&c.paguarNga==="alban"&&c.status==="e-paguar").reduce((a,b)=>a+b.shuma,0);
+  const feh=clients.filter(c=>c.muaji===mu&&c.paguarNga==="fehim"&&c.status==="e-paguar").reduce((a,b)=>a+b.shuma,0);
+  totalAlbEl.textContent=alb;
+  totalFehEl.textContent=feh;
+  totalAdminEl.textContent=meta.totalAdmin;
+}
+
+function markPaid(id){
+  const c=clients.find(x=>x.id===id);
+  if(!c)return;
+  if(c.status!=="jo-paguar")return;
+  if(currentUser==="admin")return alert("Admin nuk mund të kryejë pagesa direkte");
+  c.status="e-paguar";
+  c.paguarNga=currentUser;
+  save("mp_clients",clients);
+  renderClients();
+}
+
+function delClient(id){
+  if(currentUser!=="admin")return;
+  clients=clients.filter(x=>x.id!==id);
+  save("mp_clients",clients);
+  renderClients();
+}
+
+document.getElementById("btnAddClient").onclick=()=>{
+  if(currentUser!=="admin")return;
+  const name=newName.value.trim();
+  const sh=parseFloat(newAmount.value)||0;
+  const mu=selectMonth.value;
+  if(!name)return;
+  clients.push({id:uid(),name,shuma:sh,punetori:"tegjithe",status:"jo-paguar",muaji:mu});
+  save("mp_clients",clients);
+  renderClients();
+  newName.value="";
+};
+
+document.getElementById("btnResetAll").onclick=()=>{
+  if(currentUser!=="admin")return;
+  if(confirm("Fshi të gjitha të dhënat?")){localStorage.clear();location.reload();}
+};
+
+document.getElementById("btnBarazoAlb").onclick=()=>{
+  const code=document.getElementById("barazoAlb").value;
+  if(code!==BARAZO_ALB)return alert("Kodi i gabuar");
+  const mu=selectMonth.value;
+  let tot=0;
+  clients.forEach(c=>{
+    if(c.muaji===mu&&c.paguarNga==="alban"&&c.status==="e-paguar"){c.status="dorëzuar";tot+=c.shuma;}
+  });
+  meta.totalAlb+=tot;meta.totalAdmin+=tot;save("mp_meta",meta);save("mp_clients",clients);
+  alert("Barazim Alban: "+tot+"€");renderClients();
+};
+
+document.getElementById("btnBarazoFeh").onclick=()=>{
+  const code=document.getElementById("barazoFeh").value;
+  if(code!==BARAZO_FEH)return alert("Kodi i gabuar");
+  const mu=selectMonth.value;
+  let tot=0;
+  clients.forEach(c=>{
+    if(c.muaji===mu&&c.paguarNga==="fehim"&&c.status==="e-paguar"){c.status="dorëzuar";tot+=c.shuma;}
+  });
+  meta.totalFeh+=tot;meta.totalAdmin+=tot;save("mp_meta",meta);save("mp_clients",clients);
+  alert("Barazim Fehim: "+tot+"€");renderClients();
+};
+
+document.getElementById("btnLogin").onclick=()=>{
+  const u=document.getElementById("inputUser").value.trim();
+  const p=document.getElementById("inputPass").value.trim();
+  if(u==="admin"&&p===passAdmin)return loginAs("admin");
+  if(u==="alban"&&p===passAlban)return loginAs("alban");
+  if(u==="fehim"&&p===passFehim)return loginAs("fehim");
+  alert("Gabim!");
+};
+
+document.getElementById("btnLogout").onclick=()=>{currentUser=null;app.classList.add("hidden");loginCard.classList.remove("hidden");};
+
+function loginAs(u){
+  currentUser=u;
+  loginCard.classList.add("hidden");
+  app.classList.remove("hidden");
+  adminControls.classList.toggle("hidden",u!=="admin");
+  populateMonths();renderClients();
+}
+</script>
+</body>
+</html>
